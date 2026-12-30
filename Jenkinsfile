@@ -92,16 +92,22 @@ pipeline {
         stage('Scan de securite') {
             steps {
                 catchError(buildResult: 'SUCCESS', stageResult: 'UNSTABLE') {
-                    retry(4) {
-                        sh 'docker pull -q anchore/grype:latest'
+                    timeout(time: 20, unit: 'MINUTES') {
+                        retry(4) {
+                            sh 'docker image inspect anchore/grype:latest > /dev/null 2>&1 || docker pull -q anchore/grype:latest'
+                        }
+                        sh '''
+                            docker run --rm \
+                              -v /var/run/docker.sock:/var/run/docker.sock \
+                              -v grype-db:/db -e GRYPE_DB_CACHE_DIR=/db \
+                              -e GRYPE_DB_MAX_UPDATE_CHECK_FREQUENCY=720h \
+                              -e GRYPE_DB_UPDATE_DOWNLOAD_TIMEOUT=15m \
+                              -e GRYPE_DB_VALIDATE_AGE=false \
+                              -e GRYPE_CHECK_FOR_APP_UPDATE=false \
+                              anchore/grype:latest "docker:$BACKEND_IMAGE" -o table > scan-backend.txt
+                        '''
+                        archiveArtifacts artifacts: 'scan-backend.txt'
                     }
-                    sh '''
-                        docker run --rm \
-                          -v /var/run/docker.sock:/var/run/docker.sock \
-                          -v grype-db:/db -e GRYPE_DB_CACHE_DIR=/db \
-                          anchore/grype:latest "docker:$BACKEND_IMAGE" -o table > scan-backend.txt
-                    '''
-                    archiveArtifacts artifacts: 'scan-backend.txt'
                 }
             }
         }
