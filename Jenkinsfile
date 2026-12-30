@@ -32,7 +32,9 @@ pipeline {
         stage('Build') {
             steps {
                 dir('backend') {
-                    sh 'mvn -B clean compile'
+                    retry(3) {
+                        sh 'mvn -B clean compile'
+                    }
                 }
             }
         }
@@ -81,7 +83,9 @@ pipeline {
         stage('Images Docker') {
             steps {
                 sh 'docker build -t $BACKEND_IMAGE backend'
-                sh 'docker build -t $FRONTEND_IMAGE frontend'
+                retry(3) {
+                    sh 'docker build -t $FRONTEND_IMAGE frontend'
+                }
             }
         }
 

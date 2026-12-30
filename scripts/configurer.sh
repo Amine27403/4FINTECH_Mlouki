@@ -25,6 +25,12 @@ attendre() {
   return 1
 }
 
+if [ "${1:-}" = "--reset" ]; then sudo rm -f "$CASC/secrets/ADMIN_PASSWORD" "$CASC/secrets/DOCKERHUB_TOKEN"; fi
+
+if sudo test -s "$CASC/secrets/ADMIN_PASSWORD" && sudo test -s "$CASC/secrets/DOCKERHUB_TOKEN"; then
+MDP="$(sudo cat "$CASC/secrets/ADMIN_PASSWORD")"
+dire "Mot de passe et token deja enregistres dans la VM, rien a retaper"
+else
 echo
 echo "1) Choisis UN mot de passe pour Jenkins ET SonarQube (utilisateur : admin)."
 echo "   12 caracteres minimum : majuscule, minuscule, chiffre et un de ces signes : ! @ _ - . ?"
@@ -49,7 +55,13 @@ while true; do
   echo "Connexion refusee par Docker Hub, verifie le token et recommence."
 done
 docker logout >/dev/null
+printf '%s' "$MDP" > "$DOSSIER/mdp"
+printf '%s' "$JETON" > "$DOSSIER/jeton"
+sudo install -d -m 700 -o jenkins -g jenkins "$CASC" "$CASC/secrets"
+sudo install -m 600 -o jenkins -g jenkins "$DOSSIER/mdp" "$CASC/secrets/ADMIN_PASSWORD"
+sudo install -m 600 -o jenkins -g jenkins "$DOSSIER/jeton" "$CASC/secrets/DOCKERHUB_TOKEN"
 dire "Token Docker Hub valide"
+fi
 
 dire "== SonarQube =="
 attendre "$SONAR/api/system/status" '"status":"UP"' || arreter "SonarQube ne repond pas."
@@ -63,7 +75,7 @@ if curl -fsS -u admin:admin "$SONAR/api/authentication/validate" | grep -q '"val
   dire "Mot de passe SonarQube change"
 fi
 sonar "$SONAR/api/authentication/validate" | grep -q '"valid":true' \
-  || arreter "Mot de passe SonarQube refuse. Si tu l'avais deja change, retape le meme."
+  || { sudo rm -f "$CASC/secrets/ADMIN_PASSWORD"; arreter "Mot de passe SonarQube refuse. Relance et retape celui que tu avais choisi la premiere fois."; }
 
 if ! sonar "$SONAR/api/projects/search?projects=gestion-projets" | grep -q '"key":"gestion-projets"'; then
   sonar -X POST "$SONAR/api/projects/create" -d project=gestion-projets -d name=gestion-projets -d mainBranch=main >/dev/null
@@ -83,18 +95,39 @@ if [ ! -s "$HOME/plugin-manager.jar" ]; then
 fi
 sudo systemctl stop jenkins
 sudo mkdir -p /var/lib/jenkins/plugins
-sudo java -jar "$HOME/plugin-manager.jar" --war /usr/share/java/jenkins.war \
-  --plugin-download-directory /var/lib/jenkins/plugins \
-  --plugin-file "$SRC/infra/jenkins/plugins.txt" 2>&1 | tail -15 | tee -a "$LOG"
+PLUGINS_OK=non
+for ESSAI in $(seq 10); do
+  dire "Telechargement des plugins, essai $ESSAI"
+  CODE=0
+  sudo java -jar "$HOME/plugin-manager.jar" --war /usr/share/java/jenkins.war \
+    --plugin-download-directory /var/lib/jenkins/plugins \
+    --plugin-file "$SRC/infra/jenkins/plugins.txt" --skip-failed-plugins > "$DOSSIER/plugins.log" 2>&1 || CODE=$?
+  if [ "$CODE" -eq 0 ] && ! grep -q 'SKIP: Unable' "$DOSSIER/plugins.log"; then PLUGINS_OK=oui; break; fi
+  tail -3 "$DOSSIER/plugins.log" | cut -c1-200 >> "$LOG"
+  { grep -oE 'https://archives.jenkins.io/plugins/[^ ,]+\.hpi' "$DOSSIER/plugins.log" || true; } | sort -u > "$DOSSIER/manquants"
+  while IFS=/ read -r _ _ _ _ NOM VERSION _; do
+    if curl -fsSL --retry 4 --retry-delay 3 --retry-all-errors --connect-timeout 20 -m 300 \
+        -o "$DOSSIER/plugin.hpi" "https://updates.jenkins.io/download/plugins/$NOM/$VERSION/$NOM.hpi" 2>>"$LOG" \
+        && unzip -tq "$DOSSIER/plugin.hpi" >/dev/null 2>&1; then
+      sudo install -m 644 "$DOSSIER/plugin.hpi" "/var/lib/jenkins/plugins/$NOM.jpi"
+      dire "Plugin $NOM recupere"
+    fi
+  done < "$DOSSIER/manquants"
+  sleep 5
+done
+if [ "$PLUGINS_OK" != oui ]; then arreter "Plugins Jenkins incomplets, probleme de connexion. Relance CONFIGURER.cmd, il reprendra la ou il s'est arrete."; fi
+dire "Plugins Jenkins installes : $(sudo find /var/lib/jenkins/plugins -maxdepth 1 -name '*.jpi' | wc -l)"
 
 dire "== Configuration de Jenkins =="
 sudo install -d -m 700 -o jenkins -g jenkins "$CASC" "$CASC/secrets"
 sudo install -m 600 "$SRC/infra/jenkins/jenkins.yaml" "$CASC/jenkins.yaml"
-sudo install -m 600 "$DOSSIER/mdp" "$CASC/secrets/ADMIN_PASSWORD"
-printf '%s' "$JETON" > "$DOSSIER/jeton"
-sudo install -m 600 "$DOSSIER/jeton" "$CASC/secrets/DOCKERHUB_TOKEN"
 sudo install -m 600 "$DOSSIER/sonar-token" "$CASC/secrets/SONAR_TOKEN"
 sudo mkdir -p /var/lib/jenkins/jobs/gestion-projets
+if [ -d "$HOME/.m2/repository" ] && ! sudo test -d /var/lib/jenkins/.m2/repository; then
+  sudo mkdir -p /var/lib/jenkins/.m2
+  sudo cp -r "$HOME/.m2/repository" /var/lib/jenkins/.m2/
+  sudo chown -R jenkins:jenkins /var/lib/jenkins/.m2
+fi
 if ! sudo test -f /var/lib/jenkins/jobs/gestion-projets/config.xml; then
   sudo install -m 644 "$SRC/infra/jenkins/job/config.xml" /var/lib/jenkins/jobs/gestion-projets/config.xml
 fi
