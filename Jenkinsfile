@@ -55,6 +55,7 @@ pipeline {
                 dir('backend') {
                     withSonarQubeEnv('sonarqube') {
                         sh 'mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:sonar'
+                        sh 'timeout 300 bash ../scripts/attendre-sonar.sh target/sonar/report-task.txt'
                     }
                 }
             }

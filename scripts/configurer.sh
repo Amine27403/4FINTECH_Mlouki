@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
 
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 LOG="$SRC/logs/configuration.log"
@@ -68,10 +68,6 @@ sonar "$SONAR/api/authentication/validate" | grep -q '"valid":true' \
 if ! sonar "$SONAR/api/projects/search?projects=gestion-projets" | grep -q '"key":"gestion-projets"'; then
   sonar -X POST "$SONAR/api/projects/create" -d project=gestion-projets -d name=gestion-projets -d mainBranch=main >/dev/null
   dire "Projet SonarQube cree"
-fi
-if ! sonar "$SONAR/api/webhooks/list" | grep -q 'sonarqube-webhook'; then
-  sonar -X POST "$SONAR/api/webhooks/create" -d name=jenkins --data-urlencode "url=$JENKINS/sonarqube-webhook/" >/dev/null
-  dire "Webhook SonarQube cree"
 fi
 sonar -X POST "$SONAR/api/user_tokens/revoke" -d name=jenkins >/dev/null || true
 sonar -X POST "$SONAR/api/user_tokens/generate" -d name=jenkins -d type=GLOBAL_ANALYSIS_TOKEN \

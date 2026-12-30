@@ -31,7 +31,7 @@ Git-Lancer @("config", "user.name", "Amine Mlouki")
 Git-Lancer @("config", "user.email", "Amine27403@users.noreply.github.com")
 Git-Lancer @("add", ".")
 & git diff --cached --quiet
-if ($LASTEXITCODE -ne 0) { Git-Lancer @("commit", "-q", "-m", "Chaine DevOps complete") }
+if ($LASTEXITCODE -ne 0) { Git-Lancer @("commit", "-q", "-m", "Mise a jour de la chaine DevOps") }
 & git remote get-url origin 2>&1 | Out-Null
 if ($LASTEXITCODE -ne 0) { Git-Lancer @("remote", "add", "origin", $depot) }
 
