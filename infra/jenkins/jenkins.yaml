@@ -1,0 +1,49 @@
+jenkins:
+  systemMessage: "Projet DevOps - Amine Mlouki - 4FINTECH3"
+  numExecutors: 2
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: admin
+          password: "${ADMIN_PASSWORD}"
+  authorizationStrategy: loggedInUsersCanDoAnything
+
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          - usernamePassword:
+              scope: GLOBAL
+              id: dockerhub
+              username: amine270403
+              password: "${DOCKERHUB_TOKEN}"
+              description: "Token Docker Hub"
+          - string:
+              scope: GLOBAL
+              id: sonar-token
+              secret: "${SONAR_TOKEN}"
+              description: "Token SonarQube"
+
+tool:
+  jdk:
+    installations:
+      - name: JAVA_HOME
+        home: /usr/lib/jvm/java-21-openjdk-amd64
+  maven:
+    installations:
+      - name: M2_HOME
+        home: /usr/share/maven
+
+unclassified:
+  location:
+    url: http://192.168.33.10:8080/
+  mailer:
+    smtpHost: 192.168.33.10
+    smtpPort: "1025"
+  sonarglobalconfiguration:
+    buildWrapperEnabled: true
+    installations:
+      - name: sonarqube
+        serverUrl: http://192.168.33.10:9000
+        credentialsId: sonar-token

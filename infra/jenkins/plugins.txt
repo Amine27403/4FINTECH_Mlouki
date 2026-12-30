@@ -1,0 +1,13 @@
+configuration-as-code
+workflow-aggregator
+pipeline-stage-view
+pipeline-graph-view
+git
+github
+credentials-binding
+plain-credentials
+timestamper
+junit
+mailer
+sonar
+prometheus

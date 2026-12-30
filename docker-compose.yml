@@ -1,0 +1,54 @@
+services:
+  mysql-service:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: root123
+      MYSQL_DATABASE: springdb
+      MYSQL_USER: spring
+      MYSQL_PASSWORD: spring123
+    volumes:
+      - mysql-data:/var/lib/mysql
+    networks:
+      - app-net
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  spring-service:
+    image: ${BACKEND_IMAGE:-backend:local}
+    build: ./backend
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql-service:3306/springdb
+      SPRING_DATASOURCE_USERNAME: spring
+      SPRING_DATASOURCE_PASSWORD: spring123
+    ports:
+      - "8081:8080"
+    networks:
+      - app-net
+    depends_on:
+      mysql-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health/readiness || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  frontend-service:
+    image: ${FRONTEND_IMAGE:-frontend:local}
+    build: ./frontend
+    ports:
+      - "8083:80"
+    networks:
+      - app-net
+    depends_on:
+      spring-service:
+        condition: service_healthy
+
+networks:
+  app-net:
+
+volumes:
+  mysql-data:

@@ -1,0 +1,8 @@
+.vagrant/
+target/
+node_modules/
+dist/
+.angular/
+*.log
+.env
+logs/
