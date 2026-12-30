@@ -92,6 +92,9 @@ pipeline {
         stage('Scan de securite') {
             steps {
                 catchError(buildResult: 'SUCCESS', stageResult: 'UNSTABLE') {
+                    retry(4) {
+                        sh 'docker pull -q anchore/grype:latest'
+                    }
                     sh '''
                         docker run --rm \
                           -v /var/run/docker.sock:/var/run/docker.sock \
