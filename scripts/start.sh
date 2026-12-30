@@ -22,6 +22,7 @@ echo "== SonarQube, Prometheus, Grafana, Alertmanager, Mailpit =="
 export COMPOSE_PARALLEL_LIMIT=2
 reessayer docker compose --progress quiet -f infra/docker-compose.yml pull --policy missing
 docker compose --progress plain -f infra/docker-compose.yml up -d
+bash scripts/grafana.sh
 
 echo "== Minikube =="
 reessayer minikube start --driver=docker --cpus=2 --memory=3072 \
